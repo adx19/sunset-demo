@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b && tsc -p traffic",
+    "typecheck": "tsc -b && tsc -p traffic && tsc -p scripts",
     "simulate": "tsx traffic/simulate.ts",
-    "reset": "git reset --hard baseline && git clean -fd"
+    "reset": "git reset --hard baseline && git clean -fd",
+    "demo:restore": "tsx scripts/restore.ts"
   },
   "dependencies": {
     "@flagsmith/flagsmith": "^12.4.0",
