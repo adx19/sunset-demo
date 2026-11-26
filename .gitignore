@@ -8,3 +8,4 @@ dist/
 .sunset/
 CLAUDE.md
 *.tsbuildinfo
+traffic/.identities.json
