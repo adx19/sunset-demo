@@ -87,6 +87,16 @@ async function main(): Promise<void> {
   if (docker('inspect', '-f', '{{.State.Running}}', POSTGRES) !== 'true')
     throw new Error(`container ${POSTGRES} is not running (docker compose up -d in flagsmith-infra)`);
   const containers = flagsmithContainers();
+  // `npm run reset` = git reset --hard baseline: refuse up front if that would delete this script.
+  if (!args['skip-code']) {
+    const inBaseline = spawnSync('git', ['cat-file', '-e', 'baseline:scripts/restore.ts'], { cwd: repo });
+    if (inBaseline.status !== 0)
+      throw new Error(
+        'the `baseline` tag predates scripts/restore.ts, so `npm run reset` would delete it (and later commits).\n' +
+          '  Move the tag to the commit the demo should return to (e.g. `git tag -f baseline <commit>`), or pass --skip-code.\n' +
+          '  Nothing was changed.',
+      );
+  }
 
   if (!args.yes && !(await confirm(dump, containers))) {
     console.log('Cancelled. Nothing was changed.');
