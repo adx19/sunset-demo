@@ -16,7 +16,7 @@ const repo = join(here, '..');
 const POSTGRES = process.env.FLAGSMITH_POSTGRES_CONTAINER ?? 'flagsmith_postgres';
 const DB = process.env.FLAGSMITH_DB_NAME ?? 'flagsmith';
 const DB_USER = process.env.FLAGSMITH_DB_USER ?? 'postgres';
-const HEALTH_URL = process.env.FLAGSMITH_HEALTH_URL ?? 'http://localhost:8000/health';
+const HEALTH_URL = process.env.FLAGSMITH_HEALTH_URL ?? 'http://localhost:8000/health/liveness/';
 const IN_CONTAINER = '/tmp/pre-ship.dump';
 
 const docker = (...args: string[]): string =>
@@ -41,8 +41,9 @@ async function waitHealthy(timeoutMs = 120_000): Promise<void> {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     try {
+      // The API answers {"status": "ok"} once Django is up (/health itself is an HTML page).
       const res = await fetch(HEALTH_URL);
-      if (res.ok) return;
+      if (res.ok && ((await res.json()) as { status?: string }).status === 'ok') return;
     } catch {
       // still starting
     }
