@@ -1,12 +1,12 @@
-// SIMULATED TRAFFIC for the checkout_button experiment (demo data, not real users).
-// Usage: npm run simulate -- [--n 1500] [--seed 42] [--scenario clean|srm|inconclusive]
+// SIMULATED TRAFFIC for a multivariate experiment (demo data, not real users).
+// Usage: npm run simulate -- [--n 1500] [--seed 42] [--scenario clean|srm|inconclusive] [--flag checkout_button]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Flagsmith } from '@flagsmith/nodejs';
 
-const FEATURE = 'checkout_button';
+const DEFAULT_FLAG = 'checkout_button';
 const here = dirname(fileURLToPath(import.meta.url));
 const IDS_FILE = join(here, '.identities.json');
 
@@ -35,8 +35,14 @@ const SCENARIOS: Record<string, Record<Variant, Rates>> = {
     Variant_2: { purchase: 0.081, refund: 0.03 },
   },
 };
-// srm: this share of Variant_2 identities "bounce" before the flag is evaluated (no exposure).
-const SRM_DROP = { variant: 'Variant_2' as Variant, share: 0.3 };
+// srm: this share of one variant's identities "bounce" before the flag is evaluated (no
+// exposure). checkout_button: Variant_2; any other flag: every non-control variant.
+const SRM_DROP_SHARE = 0.3;
+const srmTarget = (feature: string, key: string | undefined): boolean =>
+  feature === DEFAULT_FLAG ? key === 'Variant_2' : !!key && key !== 'control';
+// Flags other than checkout_button: non-control keys use the "winning" Variant_1 rates.
+const ratesFor = (rates: Record<Variant, Rates>, key: string): Rates =>
+  rates[key as Variant] ?? (key === 'control' ? rates.control : rates.Variant_1);
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -68,14 +74,16 @@ async function main(): Promise<void> {
       n: { type: 'string', default: '1500' },
       seed: { type: 'string', default: '42' },
       scenario: { type: 'string', default: 'clean' },
+      flag: { type: 'string', default: DEFAULT_FLAG },
     },
   });
   const n = Number(args.n);
   const seed = Number(args.seed);
   const scenario = args.scenario as string;
+  const FEATURE = args.flag as string;
   const rates = SCENARIOS[scenario];
   if (!rates || !Number.isInteger(n) || n < 1 || !Number.isInteger(seed)) {
-    throw new Error('usage: --n <int> --seed <int> --scenario clean|srm|inconclusive');
+    throw new Error('usage: --n <int> --seed <int> --scenario clean|srm|inconclusive --flag <feature>');
   }
 
   loadEnv();
@@ -88,7 +96,7 @@ async function main(): Promise<void> {
   const apiUrl = process.env.FLAGSMITH_API_URL ?? 'http://localhost:8000/api/v1/';
   const eventsApiUrl = process.env.VITE_FLAGSMITH_EVENTS_URL ?? 'http://localhost:8000/api/';
 
-  console.log(`\n*** SIMULATED TRAFFIC *** scenario=${scenario} n=${n} seed=${seed}\n`);
+  console.log(`\n*** SIMULATED TRAFFIC *** flag=${FEATURE} scenario=${scenario} n=${n} seed=${seed}\n`);
   const flagsmith = new Flagsmith({
     environmentKey,
     apiUrl,
@@ -99,7 +107,8 @@ async function main(): Promise<void> {
   const rand = mulberry32(seed);
   // Draw all randomness up front so results don't depend on request ordering.
   const users = Array.from({ length: n }, (_, i) => ({
-    id: `sim-${scenario}-s${seed}-${String(i).padStart(5, '0')}`,
+    // Non-default flags get their own id namespace (B2's checkout_button ids stay unchanged).
+    id: `sim-${FEATURE === DEFAULT_FLAG ? '' : `${FEATURE}-`}${scenario}-s${seed}-${String(i).padStart(5, '0')}`,
     drop: rand(),
     buy: rand(),
     refund: rand(),
@@ -116,7 +125,7 @@ async function main(): Promise<void> {
     try {
       if (scenario === 'srm') {
         const pre = (await flagsmith.getIdentityFlags(u.id)).getFlag(FEATURE) as { variant?: string };
-        if (pre.variant === SRM_DROP.variant && u.drop < SRM_DROP.share) {
+        if (srmTarget(FEATURE, pre.variant) && u.drop < SRM_DROP_SHARE) {
           dropped++;
           return;
         }
@@ -131,7 +140,7 @@ async function main(): Promise<void> {
       const row = stats.get(key) ?? { enrolled: 0, purchases: 0, refunds: 0, value: String(flag.value) };
       stats.set(key, row);
       row.enrolled++;
-      const r = rates[key as Variant] ?? rates.control;
+      const r = ratesFor(rates, key);
       if (u.buy < r.purchase) {
         row.purchases++;
         flagsmith.trackEvent('purchase', { identifier: u.id, value: u.total });
@@ -151,7 +160,7 @@ async function main(): Promise<void> {
   console.log('variant                      enrolled  purchases  conv%   refunds  value');
   for (const [key, row] of [...stats].sort(([a], [b]) => a.localeCompare(b))) {
     const conv = ((row.purchases / row.enrolled) * 100).toFixed(2);
-    const warn = key in VALUES && VALUES[key as Variant] !== row.value ? '  (unexpected value!)' : '';
+    const warn = FEATURE === DEFAULT_FLAG && key in VALUES && VALUES[key as Variant] !== row.value ? '  (unexpected value!)' : '';
     console.log(
       `${key.padEnd(28)} ${String(row.enrolled).padStart(8)} ${String(row.purchases).padStart(10)} ${conv.padStart(6)} ${String(row.refunds).padStart(9)}  "${row.value}"${warn}`,
     );
