@@ -11,7 +11,8 @@
     "test": "vitest",
     "simulate": "tsx traffic/simulate.ts",
     "reset": "git reset --hard baseline && git clean -fd",
-    "demo:restore": "tsx scripts/restore.ts"
+    "demo:restore": "tsx scripts/restore.ts",
+    "demo:replay": "tsx scripts/replay.ts"
   },
   "dependencies": {
     "@flagsmith/flagsmith": "^12.4.0",
