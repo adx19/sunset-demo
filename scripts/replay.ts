@@ -7,6 +7,7 @@
 // "replay". There is deliberately no --yes. Only this repo's origin is touched (checked below).
 // Usage: npm run demo:replay
 import { execFileSync, spawnSync } from 'node:child_process';
+import { npmCommand } from './npm.js';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -127,7 +128,8 @@ async function confirm(): Promise<boolean> {
 
 function run(cmd: string, args: string[]): void {
   console.log(`\n▶ ${cmd} ${args.join(' ')}`);
-  const r = spawnSync(cmd, args, { cwd: repo, stdio: 'inherit', shell: process.platform === 'win32' });
+  const [bin, binArgs] = cmd === 'npm' ? npmCommand(args) : [cmd, args];
+  const r = spawnSync(bin, binArgs, { cwd: repo, stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} exited with ${r.status}`);
 }
 

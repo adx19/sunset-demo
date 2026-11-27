@@ -5,6 +5,7 @@
 // DESTRUCTIVE: everything changed in Flagsmith since the dump is lost. Asks you to type "restore"
 // unless --yes is passed. Usage: npm run demo:restore [-- --yes] [--dump <path>] [--skip-code]
 import { execFileSync, spawnSync } from 'node:child_process';
+import { npmCommand } from './npm.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -134,7 +135,8 @@ async function main(): Promise<void> {
 
   if (!args['skip-code']) {
     step('resetting the demo code (npm run reset)');
-    const r = spawnSync('npm', ['run', 'reset'], { cwd: repo, stdio: 'inherit', shell: true });
+    const [cmd, cmdArgs] = npmCommand(['run', 'reset']);
+    const r = spawnSync(cmd, cmdArgs, { cwd: repo, stdio: 'inherit' });
     if (r.status !== 0) throw new Error(`npm run reset exited with ${r.status}`);
   }
   console.log('\n✓ Demo restored to the pre-ship state. Clear the browser profile (or use a fresh one) before the demo.');
